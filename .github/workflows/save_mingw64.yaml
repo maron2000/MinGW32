@@ -26,7 +26,7 @@ jobs:
         with:
           msystem: MINGW64
           update: true
-          install: git make base-devel mingw-w64-x86_64-toolchain mingw-w64-x86_64-libtool mingw-w64-x86_64-nasm autoconf automake mingw-w64-x86_64-ncurses mingw-w64-x86_64-binutils mingw-w64-x86_64-SDL2 mingw-w64-x86_64-SDL2_net mingw-w64-x86_64-fluidsynth mingw-w64-x86_64-freetype mingw-w64-x86_64-libpng
+          install: git make base-devel mingw-w64-x86_64-toolchain mingw-w64-x86_64-libtool mingw-w64-x86_64-nasm autoconf automake mingw-w64-x86_64-ncurses mingw-w64-x86_64-binutils mingw-w64-x86_64-SDL2 mingw-w64-x86_64-SDL2_net mingw-w64-x86_64-fluidsynth mingw-w64-x86_64-freetype mingw-w64-x86_64-libpng mingw-w64-x86_64-cmake mingw-w64-x86_64-vulkan-devel mingw-w64-x86_64-shaderc mingw-w64-x86_64-glm
 
       - name: Export env parameters
         run: |
@@ -34,7 +34,6 @@ jobs:
           echo "MSYSTEM_PREFIX=${{ steps.msys2.outputs.msys2-location }}/mingw64" >> $GITHUB_ENV
 
       - name: Install libslirp
-        if: false
         run: |
           top=`pwd`
           mkdir pkg
@@ -42,6 +41,10 @@ jobs:
           git clone https://github.com/msys2/MINGW-packages.git
           cd MINGW-packages
           cd mingw-w64-libslirp
+          sed -i -e "s/^mingw_arch=\(.*\)/mingw_arch=('mingw64')/" PKGBUILD
+          MINGW_ARCH=MINGW64 makepkg-mingw -sCLf --noconfirm
+          pacman --noconfirm -U mingw-w64-*-any.pkg.tar.zst
+          cd ../mingw-w64-glfw
           sed -i -e "s/^mingw_arch=\(.*\)/mingw_arch=('mingw64')/" PKGBUILD
           MINGW_ARCH=MINGW64 makepkg-mingw -sCLf --noconfirm
           pacman --noconfirm -U mingw-w64-*-any.pkg.tar.zst
