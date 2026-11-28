@@ -1,0 +1,144 @@
+name: Update MinGW32 environment
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  MinGW32_CI_build:
+    permissions:
+      actions: write  # for styfle/cancel-workflow-action to cancel/stop running workflows
+      contents: write # for actions/checkout to fetch code and softprops/action-gh-release
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Cancel previous runs
+        uses: styfle/cancel-workflow-action@0.13.1
+        with:
+          access_token: ${{ github.token }}
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: MINGW32
+          update: true
+          install: git make mingw-w64-i686-libtool autoconf automake p7zip patch
+      - name: Export env parameters
+        run: |
+          echo "MSYS2_LOCATION=${{ steps.msys2.outputs.msys2-location }}" >> $GITHUB_ENV
+          echo "MSYSTEM_PREFIX=${{ steps.msys2.outputs.msys2-location }}/mingw32" >> $GITHUB_ENV
+          echo "mingw32 is installed at: $MSYSTEM_PREFIX"
+      - name: setup MinGW32 build environment
+        run: |
+          top=`pwd`
+          echo "${top}"
+          echo "path=$PATH"
+          cd ${MSYSTEM_PREFIX}/..
+          rm -rf mingw32
+          wget https://github.com/maron2000/MinGW32/releases/download/mingw32-2026.10.31/mingw32-toolchain.tar.xz
+          tar -xJf mingw32-toolchain.tar.xz
+          rm *.tar.xz
+          echo "MSYSTEM_PREFIX=${MSYSTEM_PREFIX}"
+          find "${MSYSTEM_PREFIX}" -type f -iname "*.exe" -exec chmod +x {} \;
+      - name: Install libraries
+        run: |
+          pacman --noconfirm -S mingw-w64-i686-toolchain mingw-w64-i686-libtool mingw-w64-i686-cmake mingw-w64-i686-mpdecimal mingw-w64-i686-libtre mingw-w64-i686-libsystre mingw-w64-i686-ncurses mingw-w64-i686-python --overwrite '*'
+      - name: Build and Install libraries
+        run: |
+          top=`pwd`
+          mkdir pkg
+          cd pkg
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-gmp-6.3.0-2-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-libffi-3.8.2-1-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-libyaml-0.2.5-2-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-zlib-1.4-2-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-glfw-3.4-1-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-glm-0.9.9.8-2-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-spirv-headers-2~1.4.304.1-2-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-spirv-tools-3~1.4.304.1-1-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-vulkan-headers-1~1.4.363.0-1-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-vulkan-loader-1~1.4.363.0-1-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-vulkan-utility-libraries-1.4.304.1-1-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-vulkan-validation-layers-1.3.296.0-1-any.pkg.tar.zst
+          pacman --noconfirm -U mingw-w64-*-any.pkg.tar.zst --overwrite '*'
+          rm *.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-glslang-15.1.0-1-any.pkg.tar.zst
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-ruby-4.0.9-1-any.pkg.tar.zst
+          pacman --noconfirm -U mingw-w64-*-any.pkg.tar.zst --overwrite '*'
+          wget https://mirror.cs.jmu.edu/pub/msys2/mingw/mingw32/mingw-w64-i686-shaderc-2024.4-1-any.pkg.tar.zst
+          pacman --noconfirm -U mingw-w64-*-any.pkg.tar.zst --overwrite '*'
+          #git clone https://github.com/msys2/MINGW-packages.git
+          #cd MINGW-packages
+          #cd mingw-w64-asciidoctor
+          #sed -i -e "s/^mingw_arch=\(.*\)/mingw_arch=('mingw32')/" PKGBUILD
+          #MINGW_ARCH=MINGW32 makepkg-mingw -sCLf --noconfirm
+          #pacman --noconfirm -U mingw-w64-*-any.pkg.tar.zst --overwrite '*'
+      - name: Archive MinGW32 environment
+        run: |
+          echo "MSYS2_LOCATION=$MSYS2_LOCATION"
+          echo "MSYSTEM_PREFIX=$MSYSTEM_PREFIX"
+
+          mkdir -p mingw32-backup
+
+          pacman -Q > mingw32-backup/pacman-packages.txt
+          pacman -Qq > mingw32-backup/pacman-packages-list.txt
+
+          {
+            echo "MSYS2_LOCATION=$MSYS2_LOCATION"
+            echo "MSYSTEM_PREFIX=$MSYSTEM_PREFIX"
+            echo
+            echo "=== gcc ==="
+            gcc --version
+            echo
+            echo "=== g++ ==="
+            g++ --version
+            echo
+            echo "=== ld ==="
+            ld --version
+            echo
+            echo "=== make ==="
+            make --version
+            echo
+            echo "=== MSYS2 ==="
+            uname -a
+          } > mingw32-backup/versions.txt
+
+          tar -cJf mingw32-toolchain.tar.xz \
+            -C "$MSYS2_LOCATION" \
+            mingw32 \
+            -C "$GITHUB_WORKSPACE" \
+            mingw32-backup
+
+      - name: Upload MinGW32 artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mingw32-toolchain
+          path: mingw32-toolchain.tar.xz
+          retention-days: 90
+
+      - name: Create Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Set-Location "${{ github.workspace }}"
+
+          $DATE = Get-Date -Format "yyyy.MM.dd"
+          $TAG = "mingw32-$DATE"
+
+          gh release create $TAG `
+            mingw32-toolchain.tar.xz `
+            --repo "${{ github.repository }}" `
+            --title "MinGW32 environment $DATE" `
+            --notes "MinGW32 environment used by the GitHub Actions runner.
+
+          MSYS2 MINGW32 toolchain
+          Saved: $DATE
+
+          This archive contains:
+          - mingw32 toolchain
+          - installed package list
+          - compiler/tool versions"
