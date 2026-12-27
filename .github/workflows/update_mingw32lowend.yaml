@@ -1,0 +1,125 @@
+name: Update MinGW32 lowend environment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  save-mingw32:
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Cancel previous runs
+        uses: styfle/cancel-workflow-action@0.13.1
+        with:
+          access_token: ${{ github.token }}
+      - name: Setup MSYS2
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          update: true
+          install: git make base-devel mingw-w64-i686-toolchain mingw-w64-i686-libtool automake mingw-w64-i686-binutils pkgconf p7zip
+
+      - name: Export env parameters
+        run: |
+          echo "MSYS2_LOCATION=${{ steps.msys2.outputs.msys2-location }}" >> $GITHUB_ENV
+          echo "MSYSTEM_PREFIX=${{ steps.msys2.outputs.msys2-location }}/mingw32" >> $GITHUB_ENV
+
+      - name: setup lowend build environment
+        run: |
+          top=`pwd`
+          echo "${top}"
+          echo "path=$PATH"
+
+          cd ${MSYSTEM_PREFIX}/..
+          rm -rf mingw32
+          mkdir mingw32
+          wget -O i686-7.3.0-release-posix-dwarf-rt_v5-rev0+nasm.7z \
+          "https://github.com/joncampbell123/dosbox-x/raw/refs/heads/master/build-scripts/mingw/lowend-bin/i686-7.3.0-release-posix-dwarf-rt_v5-rev0+nasm.7z"
+          7z x i686-7.3.0-release-posix-dwarf-rt_v5-rev0+nasm.7z -o${MSYSTEM_PREFIX}
+          find "${MSYSTEM_PREFIX}" -type f -iname "*.exe" -exec chmod +x {} \;
+
+          mkdir gcc13
+          cd gcc13
+          wget https://mirrorservice.org/sites/sourceware.org/pub/gcc/releases/gcc-13.5.0/gcc-13.5.0.tar.gz
+          tar -xzf gcc-13.5.0.tar.gz
+          cd gcc-13.5.0
+          ./contrib/download_prerequisites
+          wget -O tzdb.cc "https://raw.githubusercontent.com/maron2000/MinGW32/main/patch/gcc13/tzdb.cc"
+          cp tzdb.cc libstdc++-v3/src/c++20/tzdb.cc
+          
+          mkdir build
+          cd build
+          ../configure --enable-languages=c,c++ --prefix=/mingw32 --disable-bootstrap --disable-multilib --disable-nls --with-native-system-header-dir=/mingw32/include --enable-threads=posix
+
+          # gcc
+          make -j2 all-gcc
+          make install-gcc
+
+          # libgcc
+          make -j2 all-target-libgcc
+          make install-target-libgcc
+
+          # libstdc++ / libsupc++
+          make -j2 all-target-libstdc++-v3
+          make install-target-libstdc++-v3
+
+          i686-w64-mingw32-gcc --version
+          i686-w64-mingw32-g++ --version
+
+          i686-w64-mingw32-gcc -dumpmachine
+
+          gcc --version
+          g++ --version
+          gcc -dumpmachine
+
+      - name: Archive MinGW32 environment
+        run: |
+          echo "MSYS2_LOCATION=$MSYS2_LOCATION"
+          echo "MSYSTEM_PREFIX=$MSYSTEM_PREFIX"
+
+          mkdir -p mingw32-backup
+
+          tar -cJf mingw32-toolchain.tar.xz \
+            -C "$MSYS2_LOCATION" \
+            mingw32 \
+            -C "$GITHUB_WORKSPACE" \
+            mingw32-backup
+
+      - name: Upload MinGW32 artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mingw32-toolchain
+          path: mingw32-toolchain.tar.xz
+          retention-days: 90
+
+      - name: Create Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Set-Location "${{ github.workspace }}"
+
+          $DATE = Get-Date -Format "yyyy.MM.dd"
+          $TAG = "mingw32-$DATE"
+
+          gh release create $TAG `
+            mingw32-toolchain.tar.xz `
+            --repo "${{ github.repository }}" `
+            --title "MinGW32 environment $DATE" `
+            --notes "MinGW32 environment used by the GitHub Actions runner.
+
+          MSYS2 MINGW32 toolchain
+          Saved: $DATE
+
+          This archive contains:
+          - mingw32 toolchain
+          - installed package list
+          - compiler/tool versions"
