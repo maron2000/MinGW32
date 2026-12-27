@@ -41,19 +41,19 @@ jobs:
           cd ${MSYSTEM_PREFIX}/..
           rm -rf mingw32
           mkdir mingw32
-          wget -O i686-7.3.0-release-posix-dwarf-rt_v5-rev0+nasm.7z \
-          "https://github.com/joncampbell123/dosbox-x/raw/refs/heads/master/build-scripts/mingw/lowend-bin/i686-7.3.0-release-posix-dwarf-rt_v5-rev0+nasm.7z"
-          7z x i686-7.3.0-release-posix-dwarf-rt_v5-rev0+nasm.7z -o${MSYSTEM_PREFIX}
+          wget -O lowend-mingw32-toolchain.tar.xz \
+          "https://github.com/maron2000/MinGW32/releases/download/mingw32-2026.12.27/lowend-mingw32-toolchain.tar.xz"
+          tar -xJf lowend-mingw32-toolchain.tar.xz
           find "${MSYSTEM_PREFIX}" -type f -iname "*.exe" -exec chmod +x {} \;
-
-          mkdir gcc13
-          cd gcc13
-          wget https://mirrorservice.org/sites/sourceware.org/pub/gcc/releases/gcc-13.5.0/gcc-13.5.0.tar.gz
-          tar -xzf gcc-13.5.0.tar.gz
-          cd gcc-13.5.0
+          rm -f lowend-mingw32-toolchain.tar.xz
+          
+          mkdir gcc15
+          cd gcc15
+          wget https://ftp.gnu.org/pub/gnu/gcc/gcc-15.3.0/gcc-15.3.0.tar.gz
+          tar -xzf gcc-15.3.0.tar.gz
+          rm -f gcc-15.3.0.tar.gz
+          cd gcc-15.3.0
           ./contrib/download_prerequisites
-          wget -O tzdb.cc "https://raw.githubusercontent.com/maron2000/MinGW32/main/patch/gcc13/tzdb.cc"
-          cp tzdb.cc libstdc++-v3/src/c++20/tzdb.cc
           
           mkdir build
           cd build
@@ -79,6 +79,9 @@ jobs:
           gcc --version
           g++ --version
           gcc -dumpmachine
+
+          cd "$top"
+          rm -rf gcc15
 
       - name: Archive MinGW32 environment
         run: |
